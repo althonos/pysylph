@@ -21,6 +21,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   genomes of a database share the same name.
 - `Profiler.profile` and `Profiler.query` now release the GIL during the whole
   computation.
+- `Database.load` and `SampleSketch.load` now release the GIL while decoding
+  when given a path.
 - Update `sylph` to `v1.1.0` (using its public library API and removing the
   vendored copy of `sylph` internals).
 - Default of `Profiler.min_number_kmers` lowered from 50 to 10 to match `sylph` v1.0.0.
