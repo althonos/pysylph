@@ -115,20 +115,78 @@ reads = [str(record.seq) for record in Bio.SeqIO.parse("sample.fastq", "fastq")]
 sample = sketcher.sketch_single(name="sample", reads=reads)
 ```
 
+For large (gzipped) read files, a fast parser such as
+[dnaio](https://github.com/marcelm/dnaio) is recommended. Reads can be
+streamed instead of loaded into a list, which keeps memory usage low:
+
+```python
+with dnaio.open("sample.fastq.gz") as reader:
+    sample = sketcher.sketch_single(
+        name="sample",
+        reads=(record.sequence for record in reader),
+    )
+```
+
+On a 1.5 Gbp PacBio HiFi `.fastq.gz`, this sketches about as fast as the
+`sylph` binary running on a single thread, and 1.4× faster than reading the
+file with Python's `gzip` module (2.8× faster for short reads).
+
 ### 🔬 Querying a database
 
 Once a sample has been sketched, it can be used to query a database for ANI
 containment or taxonomic profiling:
 
 ```python
-profiler = pysylph.Profiler()
-results = profiler.query(sample, database)   # ANI containment
-results = profiler.profile(sample, database) # taxonomic profiling
+profiler = pysylph.Profiler(database)
+results = profiler.query(sample)   # ANI containment
+results = profiler.profile(sample) # taxonomic profiling
 ```
 
 `Profiler` methods are re-entrant and can be used to query a database with
 multiple samples in parallel using for instance a 
 [`ThreadPool`](https://docs.python.org/3/library/multiprocessing.html#multiprocessing.pool.ThreadPool).
+
+### ⚡ Using a two-stage database
+
+For large databases, `sylph` v1.0.0 introduced a two-stage format (`.syl2db`),
+which screens samples against a small sparse index and only decodes the
+genomes that pass the screen. A database made with `sylph convert-db-two-screen`
+can be loaded and given to a `Profiler` in place of a `Database`, or one can
+be built from a `Database` in memory:
+
+```python
+tsdb = pysylph.TwoStageDatabase.load("genomes.syl2db")
+# or convert an existing Database in memory:
+tsdb = pysylph.TwoStageDatabase.from_database(database)
+tsdb.dump("genomes.syl2db")
+
+profiler = pysylph.Profiler(tsdb)
+results = profiler.profile(sample)
+```
+
+### 📚 Using several databases
+
+Like `sylph profile a.syldb b.syl2db sample.sylsp`, a `Profiler` can be given
+several databases as positional arguments, in any mix of `Database` and
+`TwoStageDatabase`. The
+genomes of all databases compete with each other for the k-mers of the sample,
+which is not the same as profiling each database separately. All databases
+must have been sketched with the same `k`, and a `UserWarning` is emitted if
+the same genome is found in several of them.
+
+```python
+db1 = pysylph.Database.load("genomes.syldb")
+db2 = pysylph.TwoStageDatabase.load("more_genomes.syl2db")
+profiler = pysylph.Profiler(db1, db2)
+results = profiler.profile(sample)
+```
+
+To use a list of databases, unpack it with `*`:
+
+```python
+databases = [db1, db2]
+profiler = pysylph.Profiler(*databases)
+```
 
 ## 🔎 See Also
 
