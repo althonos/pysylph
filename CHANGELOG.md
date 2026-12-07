@@ -39,6 +39,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   `ani_from_lambda` (fixed in `sylph` v0.8.1); ANI values rise by about 0.06.
 - `Profiler` treated `seq_id` as a fraction instead of a percentage, giving
   meaningless coverages when combined with `estimate_unknown`.
+- `Sketcher.sketch_paired` now averages both R1 and R2 read lengths for
+  `mean_read_length` (matching `sylph` v1.0.0+) instead of R1 only.
 
 
 ## [v0.1.3] - 2026-09-01

@@ -137,9 +137,9 @@ Once a sample has been sketched, it can be used to query a database for ANI
 containment or taxonomic profiling:
 
 ```python
-profiler = pysylph.Profiler()
-results = profiler.query(sample, database)   # ANI containment
-results = profiler.profile(sample, database) # taxonomic profiling
+profiler = pysylph.Profiler(database)
+results = profiler.query(sample)   # ANI containment
+results = profiler.profile(sample) # taxonomic profiling
 ```
 
 `Profiler` methods are re-entrant and can be used to query a database with

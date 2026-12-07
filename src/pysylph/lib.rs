@@ -868,7 +868,7 @@ impl Sketcher {
         let py = slf.py();
 
         let mut kmer_map = std::collections::HashMap::default();
-        let mut mean_read_length = 0.;
+        let mut total_read_length = 0u64;
         let mut counter = 0usize;
         let mut kmer_pair_set = fxhash::FxHashSet::default();
         let mut num_dup_removed = 0;
@@ -899,9 +899,8 @@ impl Sketcher {
             sylph::sketch::extract_markers(&seq2, &mut vec2, slf.c, slf.k);
             let kmer_pair = sylph::sketch::pair_kmer(&seq1, &seq2);
 
-            //moving average
             counter += 1;
-            mean_read_length += ((seq1.len() as f64) - mean_read_length) / counter as f64;
+            total_read_length += seq1.len() as u64 + seq2.len() as u64;
 
             for km in vec1.iter() {
                 if let Some(mut approx) = kmer_pair_set_approx.as_mut() {
@@ -951,6 +950,12 @@ impl Sketcher {
                 }
             }
         }
+
+        let mean_read_length = if counter > 0 {
+            total_read_length as f64 / (2.0 * counter as f64)
+        } else {
+            0.0
+        };
 
         let sketch = sylph::types::SequencesSketch {
             kmer_counts: kmer_map,
@@ -1012,7 +1017,10 @@ struct Hit {
 impl Hit {
     fn new(
         result: &sylph::types::AniResult,
-        genomes: &std::collections::HashMap<*const sylph::types::GenomeSketch, &Arc<sylph::types::GenomeSketch>>,
+        genomes: &std::collections::HashMap<
+            *const sylph::types::GenomeSketch,
+            &Arc<sylph::types::GenomeSketch>,
+        >,
     ) -> Self {
         let genome = genomes[&(result.genome_sketch as *const sylph::types::GenomeSketch)];
         Self {
@@ -1169,21 +1177,17 @@ fn run_pipeline(
         for result in stats.iter_mut() {
             result.rel_abund = Some(result.final_est_cov / total_cov * 100.0);
             result.seq_abund = Some(
-                result.final_est_cov * result.genome_sketch.gn_size as f64 / total_seq_cov * 100.0
+                result.final_est_cov * result.genome_sketch.gn_size as f64 / total_seq_cov
+                    * 100.0
                     * bases_explained,
             );
         }
 
         // sort by relative abundance
-        stats.sort_by(|x, y| {
-            y.rel_abund
-                .unwrap()
-                .partial_cmp(&x.rel_abund.unwrap())
-                .unwrap()
-        });
+        stats.sort_by(|x, y| y.rel_abund.unwrap().total_cmp(&x.rel_abund.unwrap()));
     } else {
         // sort by ANI
-        stats.sort_by(|x, y| y.final_est_ani.partial_cmp(&x.final_est_ani).unwrap());
+        stats.sort_by(|x, y| y.final_est_ani.total_cmp(&x.final_est_ani));
     }
 
     // take ownership of the results
@@ -1242,10 +1246,18 @@ impl Profiler {
         min_contain: usize,
     ) -> PyResult<Self> {
         if let Some(m) = minimum_ani {
-            if m < 0.0 || m > 100.0 {
+            if !(0.0..=100.0).contains(&m) {
                 return Err(PyValueError::new_err(format!(
                     "invalid value for minimum_ani: {}",
                     m
+                )));
+            }
+        }
+        if let Some(s) = seq_id {
+            if !(0.0..=100.0).contains(&s) || s == 0.0 {
+                return Err(PyValueError::new_err(format!(
+                    "invalid value for seq_id: {}",
+                    s
                 )));
             }
         }
@@ -1272,7 +1284,9 @@ impl Profiler {
     fn query<'py>(&self, sample: PyRef<'py, SampleSketch>) -> PyResult<Vec<Py<AniResult>>> {
         let py = sample.py();
         let hits = self.run(py, false, &sample)?;
-        hits.into_iter().map(|hit| hit.into_ani_result(py)).collect()
+        hits.into_iter()
+            .map(|hit| hit.into_ani_result(py))
+            .collect()
     }
 
     /// Build a taxonomic profile for the given sample.

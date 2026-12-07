@@ -8,27 +8,21 @@ from contextlib import nullcontext
 from pysylph import Database, SampleSketch, Sketcher, Profiler
 
 
+def data_path(name):
+    if hasattr(importlib.resources, "files"):
+        return nullcontext(importlib.resources.files(__package__).joinpath(name))
+    return importlib.resources.path(__package__, name)
+
+
 class TestProfiler(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
         # load reference database
-        if hasattr(importlib.resources, "files"):
-            handler = nullcontext(
-                importlib.resources.files(__package__).joinpath("ecoli.syldb")
-            )
-        else:
-            handler = importlib.resources.path(__package__, "ecoli.syldb")
-        with handler as path:
+        with data_path("ecoli.syldb") as path:
             cls.db = Database.load(path)
         # load seq
-        if hasattr(importlib.resources, "files"):
-            handler = nullcontext(
-                importlib.resources.files(__package__).joinpath("o157.sylsp")
-            )
-        else:
-            handler = importlib.resources.path(__package__, "o157.sylsp")
-        with handler as path:
+        with data_path("o157.sylsp") as path:
             cls.sample = SampleSketch.load(path)
 
     def test_query(self):
@@ -121,9 +115,8 @@ class TestProfiler(unittest.TestCase):
     def test_fields_ci_unclamped(self):
         # `ani` is capped at 100 but the CI is printed as-is by `sylph`:
         # `sylph query ecoli.syldb k12.paired.sylsp` gives 96.80-100.69
-        sample = SampleSketch.load(
-            importlib.resources.files(__package__).joinpath("k12.paired.sylsp")
-        )
+        with data_path("k12.paired.sylsp") as path:
+            sample = SampleSketch.load(path)
         results = Profiler(self.db).query(sample)
         self.assertEqual(len(results), 3)
         self.assertAlmostEqual(results[0].ani, 98.89, places=2)
@@ -139,9 +132,8 @@ class TestProfiler(unittest.TestCase):
     def test_fields_low_lambda(self):
         # `sylph query -m 80 -M 1 --min-contain 1 ecoli.syldb k12.R1.sylsp`
         # reports `LOW` lambdas and no confidence intervals (`NA-NA`)
-        sample = SampleSketch.load(
-            importlib.resources.files(__package__).joinpath("k12.R1.sylsp")
-        )
+        with data_path("k12.R1.sylsp") as path:
+            sample = SampleSketch.load(path)
         profiler = Profiler(self.db, minimum_ani=80.0, min_number_kmers=1, min_contain=1)
         results = profiler.query(sample)
         self.assertEqual(len(results), 3)
