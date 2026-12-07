@@ -95,6 +95,9 @@ class TestSketcher(unittest.TestCase):
     def test_mean_read_length(self):
         sketch = Sketcher().sketch_single("sample", ["A" * 100, "C" * 200])
         self.assertEqual(sketch.mean_read_length, 150.0)
+        # paired reads average both R1 and R2 lengths (matching sylph >= 1.0)
+        paired = Sketcher().sketch_paired("sample", ["A" * 100], ["C" * 200])
+        self.assertEqual(paired.mean_read_length, 150.0)
         with self.assertRaises(AttributeError):
             sketch.mean_read_length = 100.0
 

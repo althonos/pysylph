@@ -1,5 +1,4 @@
 import os
-import pathlib
 import unittest
 import gzip
 import random

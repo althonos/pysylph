@@ -85,7 +85,14 @@ class TestSampleSketchSerialization(unittest.TestCase):
             self.assertSameSketch(SampleSketch.load(path), self.sketch)
 
     def test_from_bytes_invalid_data(self):
-        for data in (b"", b"\x00", bytes(range(256)), b"not a sketch at all"):
+        for data in (
+            b"",
+            b"\x00",
+            b"\x00" * 42,
+            (1_000_000_000).to_bytes(8, "little") + b"\x00" * 16,
+            bytes(range(256)),
+            b"not a sketch at all",
+        ):
             with self.subTest(data=data):
                 self.assertRaises(ValueError, SampleSketch.from_bytes, data)
 

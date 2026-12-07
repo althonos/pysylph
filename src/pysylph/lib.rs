@@ -727,19 +727,38 @@ impl SampleSketch {
             }
             std::borrow::Cow::Owned(buffer.to_vec(py)?)
         };
-        // release the GIL while decoding, and turn panics on malformed
-        // data (e.g. `sylph` allocating a huge k-mer map) into a `ValueError`
-        // instead of letting them propagate
+        // Validate the leading kmer_counts length prefix before deserializing:
+        // sylph's FxHashMapVisitor calls with_capacity_and_hasher(size) directly,
+        // so a crafted or corrupted prefix can trigger a capacity-overflow panic
+        // or an uncatchable OOM abort. Each (u64, u32) entry takes 12 bytes in
+        // fixint bincode.
+        if bytes.len() < 8 {
+            return Err(PyValueError::new_err(
+                "failed to load sketch: truncated data",
+            ));
+        }
+        let n_kmers = u64::from_le_bytes(bytes[..8].try_into().unwrap());
+        if n_kmers > ((bytes.len() - 8) / 12) as u64 {
+            return Err(PyValueError::new_err("failed to load sketch: invalid data"));
+        }
         let result = py.detach(|| {
             std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 bincode::deserialize::<sylph::types::SequencesSketch>(&bytes)
             }))
         });
         match result {
-            Ok(Ok(sketch)) => Py::new(
-                py,
-                PyClassInitializer::from(Sketch).add_subclass(Self::from(sketch)),
-            ),
+            Ok(Ok(sketch)) => {
+                if (sketch.k != 21 && sketch.k != 31) || sketch.c == 0 {
+                    return Err(PyValueError::new_err(format!(
+                        "failed to load sketch: invalid parameters (k={}, c={})",
+                        sketch.k, sketch.c
+                    )));
+                }
+                Py::new(
+                    py,
+                    PyClassInitializer::from(Sketch).add_subclass(Self::from(sketch)),
+                )
+            }
             Ok(Err(e)) => Err(PyValueError::new_err(format!(
                 "failed to load sketch: {}",
                 e
@@ -1704,6 +1723,7 @@ impl ProfilerDatabase {
 #[pymethods]
 impl Profiler {
     #[new]
+    #[allow(clippy::too_many_arguments)]
     #[pyo3(signature = (database, *extra_databases, minimum_ani = None, seq_id = None, estimate_unknown = false, min_number_kmers = 10, min_contain = 7, screen_ani = sylph::constants::SCREEN_MIN_ANI_DEFAULT, no_adjust = false, estimate_read_counts = false))]
     pub fn __new__<'py>(
         database: &Bound<'py, PyAny>,
